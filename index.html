@@ -1,0 +1,323 @@
+<!DOCTYPE html>                        
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ATC Flight &amp; Runway Manager</title>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=PT+Sans+Narrow:wght@400;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<header>
+  <a class="logo" href="#">
+    <!-- ye SVG airplane icon hai -- koi emoji nahi, SVG use kiya -->
+    <svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2h-1A1.5 1.5 0 0 0 9 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L12 19v-5.5l9 2.5z"/></svg>
+    AirBorne
+  </a>
+  <nav>
+    <a href="#" id="nav-dashboard" onclick="show('dashboard')">Dashboard</a>
+    <a href="#" id="nav-flights"   onclick="show('flights')">Flights</a>
+    <a href="#" id="nav-runways"   onclick="show('runways')">Runways</a>
+    <a href="#" id="nav-allocate"  onclick="show('allocate')">Allocate</a>
+    <a href="#" id="nav-history"   onclick="show('history')">History</a>
+  </nav>
+  <div class="spacer"></div>
+  <!-- server status indicator -- online green, offline red -->
+  <div class="server-badge" id="server-badge">Connecting...</div>
+</header>
+
+<div class="breadcrumb">
+  <a href="#">Home</a> &gt; <span id="bc-page">Dashboard</span>
+</div>
+
+<div class="page">
+  <div class="main-col">
+
+    <!-- DASHBOARD section -->
+    <div id="sec-dashboard">
+      <!-- stat boxes -- top pe numbers dikhte hain -->
+      <div class="stat-boxes">
+        <div class="stat-box"><div class="val" id="st-flights">0</div><div class="lbl">Active Flights</div></div>
+        <div class="stat-box"><div class="val" id="st-emergency">0</div><div class="lbl">Emergency</div></div>
+        <div class="stat-box"><div class="val" id="st-allocated">0</div><div class="lbl">Allocated</div></div>
+        <div class="stat-box"><div class="val" id="st-delayed">0</div><div class="lbl">Delayed / Queued</div></div>
+        <div class="stat-box"><div class="val" id="st-free">0</div><div class="lbl">Free Runways</div></div>
+      </div>
+
+
+      <!-- conflict/delay notifications yahan aate hain JS se -->
+      <div id="conflict-area"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-head-left">Live Runway Status</div>
+          <button class="btn btn-sm" style="background:var(--panel-head);border:1px solid var(--border);color:var(--blue);" onclick="refresh()">Refresh</button>
+        </div>
+        <div class="panel-body">
+          <div class="runway-grid-visual" id="runway-visual"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-head-left">Active Flights</div>
+          <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-flight')">+ Add Flight</button>
+        </div>
+        <div class="panel-body" style="padding:0">
+          <table class="data-table">
+            <thead><tr>
+              <th>ID</th><th>Name</th><th>Type</th><th>Arrival ETA</th><th>Departure</th>
+              <th>Status</th><th>Runway</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="dash-flight-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- FLIGHTS section -->
+    <div id="sec-flights" style="display:none">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-head-left">Flight Management</div>
+          <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-flight')">+ Add Flight</button>
+        </div>
+        <div class="panel-body" style="padding-bottom:0">
+          <!-- filter tabs -- all/pending/allocated/delayed/departed -->
+          <div class="tabs">
+            <button class="tab-btn active" id="ftab-all"       onclick="flightTab('all')">All</button>
+            <button class="tab-btn"        id="ftab-pending"   onclick="flightTab('pending')">Pending</button>
+            <button class="tab-btn"        id="ftab-allocated" onclick="flightTab('allocated')">Allocated</button>
+            <button class="tab-btn"        id="ftab-delayed"   onclick="flightTab('delayed')">Delayed</button>
+            <button class="tab-btn"        id="ftab-departed"  onclick="flightTab('departed')">Departed</button>
+          </div>
+          <table class="data-table">
+            <thead><tr>
+              <th>ID</th><th>Name</th><th>Type</th><th>Arrival ETA</th><th>Departure</th>
+              <th>Status</th><th>Runway</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="flights-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RUNWAYS section -->
+    <div id="sec-runways" style="display:none">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-head-left">Runway Management</div>
+          <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-runway')">+ Add Runway</button>
+        </div>
+        <div class="panel-body">
+          <div id="runway-detail-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALLOCATE section -->
+    <div id="sec-allocate" style="display:none">
+
+      <!-- Auto Allocate All banner -->
+      <div class="panel" style="margin-bottom:14px;border:2px solid var(--blue);">
+        <div class="panel-body" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:220px;">
+            <strong></strong><br>
+            <span style="font-size:.82rem;color:var(--muted);">
+              
+            </span>
+          </div>
+          <button id="btn-auto-alloc-all" class="btn btn-primary" style="white-space:nowrap;" onclick="autoAllocateAll()">
+            Auto-Allocate All Pending
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-head-left">Manual / Single-Flight Allocation</div></div>
+        <div class="panel-body">
+          <div class="msg warning" style="margin-bottom:14px;font-size:.83rem;">
+            Select <strong>AUTO</strong> in the runway dropdown to let the engine pick the best runway automatically,
+            or choose a specific runway for manual override. Works for <em>both</em> normal and emergency flights.
+          </div>
+          <div id="alloc-msg" class="msg" style="display:none"></div>
+          <div class="input-row">
+            <div class="form-group">
+              <label>Select Flight <span class="req">*</span></label>
+              <select id="alloc-flight-sel">
+                <option value="">-- Select a pending flight --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Select Runway</label>
+              <select id="alloc-runway-sel">
+                <option value="-1">AUTO -- Engine picks best runway</option>
+              </select>
+            </div>
+          </div>
+          <div id="alloc-flight-preview" class="alloc-preview" style="display:none"></div>
+          <div id="alloc-runway-preview" class="alloc-preview" style="display:none"></div>
+          <button class="btn btn-primary" style="margin-top:10px;" onclick="doAllocate()">Allocate Now</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px;">
+        <div class="panel-head"><div class="panel-head-left">Runway Queues (EDF Job Schedule)</div></div>
+        <div class="panel-body">
+          <div id="queue-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTORY section -->
+    <div id="sec-history" style="display:none">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-head-left">Allocation History</div>
+          <button class="btn btn-sm" style="background:var(--panel-head);border:1px solid var(--border);color:var(--blue);" onclick="buildHistory()">Refresh</button>
+        </div>
+        <div class="panel-body" style="padding:0">
+          <table class="data-table">
+            <thead><tr>
+              <th>#</th><th>Flight</th><th>Type</th><th>Runway</th><th>ETA</th><th>Departure</th><th>Status</th>
+            </tr></thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main-col -->
+
+  <!-- sidebar -- quick actions aur runway status -->
+  <div class="side-col">
+    <div class="panel">
+      <div class="panel-head">Quick Actions</div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:7px;">
+        <button class="btn btn-primary btn-block"  onclick="openModal('modal-add-flight')">+ Add Flight</button>
+        <button class="btn btn-block" style="background:var(--panel-head);color:var(--blue);border:1px solid var(--border);" onclick="openModal('modal-add-runway')">+ Add Runway</button>
+        <button class="btn btn-block" style="background:var(--panel-head);color:var(--blue);border:1px solid var(--border);" onclick="show('allocate')">Manual Allocate</button>
+        <button class="btn btn-block" style="background:var(--panel-head);color:var(--blue);border:1px solid var(--border);" onclick="refresh()">Refresh All</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">Runway Status</div>
+      <div class="panel-body" id="sidebar-rwy-status">--</div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Add Flight -->
+<div class="modal-overlay" id="modal-add-flight">
+  <div class="modal">
+    <div class="modal-head">Add New Flight
+      <button class="modal-close" onclick="closeModal('modal-add-flight')">X</button>
+    </div>
+    <div class="modal-body">
+      <div class="msg" id="add-flight-msg"></div>
+      <div class="msg warning" style="font-size:.8rem;margin-bottom:10px;">
+        <strong></strong><br>
+        <strong></strong> 
+      </div>
+      <div class="input-row">
+        <div class="form-group"><label>Flight ID <span class="req">*</span></label><input type="number" id="f-id" placeholder="101"/></div>
+        <div class="form-group"><label>Flight Name <span class="req">*</span></label><input type="text" id="f-name" placeholder="IndiGo-6E202"/></div>
+      </div>
+      <div class="input-row">
+        <div class="form-group">
+          <label>Type <span class="req">*</span></label>
+          <select id="f-type">
+            <option value="normal">Normal (auto-allocated)</option>
+            <option value="emergency">Emergency (manual allocation)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Arrival ETA (minutes from now) <span class="req">*</span></label>
+          <input type="number" id="f-time" placeholder="10" min="0"/>
+        </div>
+      </div>
+      <div class="input-row">
+        <div class="form-group">
+          <label>Departure Time (minutes, optional)</label>
+          <input type="number" id="f-departure" placeholder="90" min="0"/>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" style="background:var(--panel-head);color:var(--text);border:1px solid var(--border);" onclick="closeModal('modal-add-flight')">Cancel</button>
+      <button class="btn btn-primary" onclick="addFlight()">Add Flight</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Add Runway -->
+<div class="modal-overlay" id="modal-add-runway">
+  <div class="modal">
+    <div class="modal-head">Add New Runway
+      <button class="modal-close" onclick="closeModal('modal-add-runway')">X</button>
+    </div>
+    <div class="modal-body">
+      <div class="msg" id="add-runway-msg"></div>
+      <div class="input-row">
+        <div class="form-group"><label>Runway ID <span class="req">*</span></label><input type="number" id="r-id" placeholder="1"/></div>
+        <div class="form-group"><label>Runway Name <span class="req">*</span></label><input type="text" id="r-name" placeholder="RWY-01"/></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" style="background:var(--panel-head);color:var(--text);border:1px solid var(--border);" onclick="closeModal('modal-add-runway')">Cancel</button>
+      <button class="btn btn-primary" onclick="addRunway()">Add Runway</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Set Delay Time -->
+<div class="modal-overlay" id="modal-delay">
+  <div class="modal">
+    <div class="modal-head">Set New Arrival Time
+      <button class="modal-close" onclick="closeModal('modal-delay')">X</button>
+    </div>
+    <div class="modal-body">
+      <div class="msg warning" id="delay-info"></div>
+      <div class="form-group" style="margin-top:10px;">
+        <label>New ETA (minutes from now) <span class="req">*</span></label>
+        <input type="number" id="delay-newtime" min="0" placeholder="25"/>
+      </div>
+      <div style="font-size:.8rem;color:var(--muted);margin-top:6px;">
+         If a free runway is available, the delayed flight will be auto-allocated to it.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" style="background:var(--panel-head);color:var(--text);border:1px solid var(--border);" onclick="closeModal('modal-delay')">Cancel</button>
+      <button class="btn btn-warning" onclick="confirmDelay()">Confirm Delay</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Quick Allocate -->
+<div class="modal-overlay" id="modal-quick-alloc">
+  <div class="modal">
+    <div class="modal-head">Manual Runway Allocation
+      <button class="modal-close" onclick="closeModal('modal-quick-alloc')">X</button>
+    </div>
+    <div class="modal-body">
+      <div class="msg" id="quick-alloc-msg"></div>
+      <p style="font-size:0.86rem;margin-bottom:12px;color:var(--muted);">Allocating: <strong id="qa-flight-label">--</strong></p>
+      <div class="form-group">
+        <label>Select Runway <span class="req">*</span></label>
+        <select id="qa-rwy-sel"></select>
+      </div>
+      <div id="qa-rwy-info" style="margin-top:10px;font-size:0.82rem;color:var(--muted);"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" style="background:var(--panel-head);color:var(--text);border:1px solid var(--border);" onclick="closeModal('modal-quick-alloc')">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmQuickAlloc()">Allocate</button>
+    </div>
+  </div>
+</div>
+
+<footer></footer>
+<script src="app.js"></script>
+</body>
+</html>
